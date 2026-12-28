@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Custom-Pay — UPI QR payment card studio</title><meta name="description" content="Make a themed UPI QR payment card in your browser. Download a PNG or copy the UPI link.">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Bodoni+Moda:ital,wght@1,600&display=swap" rel="stylesheet"><link rel="stylesheet" href="css/style.css"></head><body>
+<header class="bar"><a href="#top" class="logo">Custom<i>-</i>Pay</a><a href="#studio">Open the studio</a></header>
+<main id="top">
+<section class="hero"><h1>Your UPI QR,<br>made <em>worth sharing.</em></h1>
+<p>Turn your UPI ID into a designed payment card. Download it as a PNG or copy the link. Everything happens in your browser.</p>
+<a class="btn primary" href="#studio">Create your payment card</a>
+<ol><li><b>1</b> Add your details</li><li><b>2</b> Pick a finish</li><li><b>3</b> Download or copy</li></ol></section>
+<section id="studio" class="studio">
+<form id="form" class="panel" novalidate><h2>Card details</h2>
+<label for="upiId">UPI ID</label><input id="upiId" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="yourname@bank" aria-describedby="upiMsg"><p class="msg" id="upiMsg" aria-live="polite">Check every character. This tool can’t confirm the ID exists.</p>
+<label for="payeeName">Payee name</label><input id="payeeName" maxlength="40" placeholder="Your name">
+<fieldset><legend>Amount</legend><div class="seg"><label><input type="radio" name="mode" value="open" checked><span>Any amount</span></label><label><input type="radio" name="mode" value="fixed"><span>Fixed amount</span></label></div></fieldset>
+<div id="amountWrap" hidden><label for="amount">Amount in ₹</label><input id="amount" inputmode="decimal" placeholder="499" aria-describedby="amountMsg"><p class="msg" id="amountMsg" aria-live="polite"></p></div>
+<label for="note">Note <small>optional</small></label><input id="note" maxlength="50" placeholder="What is it for?">
+<label for="cardTitle">Card title</label><input id="cardTitle" maxlength="24" placeholder="SCAN TO PAY">
+<fieldset><legend>Finish</legend><div class="themes">
+<label style="--s:linear-gradient(135deg,#050507,#3d3458)"><input type="radio" name="theme" value="healing" checked><span>Healing Noir</span></label>
+<label style="--s:linear-gradient(135deg,#f4f6fa,#8b95a8,#e8ecf4)"><input type="radio" name="theme" value="chrome"><span>Chrome Pop</span></label>
+<label style="--s:linear-gradient(135deg,#03241c,#3fe8b3)"><input type="radio" name="theme" value="mint"><span>Mint Static</span></label>
+<label style="--s:linear-gradient(135deg,#35102a,#ff5fa2)"><input type="radio" name="theme" value="candy"><span>Candy Rush</span></label></div></fieldset></form>
+<div class="preview"><div class="tilt"><canvas id="card" width="900" height="1200" role="img" aria-label="Payment card preview"></canvas></div>
+<div class="actions"><button class="btn primary" id="download" disabled>Download PNG</button><button class="btn" id="copy" disabled>Copy UPI link</button></div>
+<p id="status" role="status">Enter your UPI ID to create the code.</p><input id="manual" readonly hidden aria-label="UPI link"></div>
+</section></main>
+<footer>Custom-Pay makes QR codes and payment links. It does not process payments or verify UPI IDs. Scan your card once and check the name in your payment app before sharing it.</footer>
+<script src="js/qrcode-local.js"></script><script src="js/app.js"></script></body></html>
