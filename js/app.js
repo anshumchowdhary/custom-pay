@@ -1,76 +1,44 @@
 (() => {
   "use strict";
-
-  // ---------- element refs ----------
-  const upiIdEl      = document.getElementById("upiId");
-  const upiHintEl     = document.getElementById("upiHint");
-  const payeeNameEl  = document.getElementById("payeeName");
-  const amountEl     = document.getElementById("amount");
-  const noteEl       = document.getElementById("note");
-  const cardTitleEl  = document.getElementById("cardTitle");
-  const generateBtn  = document.getElementById("generateBtn");
-  const errorMsgEl   = document.getElementById("errorMsg");
-
-  const holoCard      = document.getElementById("holoCard");
-  const cardTitleOut  = document.getElementById("cardTitleOut");
-  const cardSubOut    = document.getElementById("cardSubOut");
-  const amtPill       = document.getElementById("amtPill");
-  const qrCanvas      = document.getElementById("qrCanvas");
-  const qrPlaceholder = document.getElementById("qrPlaceholder");
-  const centerCharm   = document.getElementById("centerCharm");
-
-  const downloadBtn  = document.getElementById("downloadBtn");
-  const copyLinkBtn  = document.getElementById("copyLinkBtn");
-  const amountToggle = document.querySelectorAll(".toggle-btn");
-  const themeRow     = document.getElementById("themeRow");
-  const themeCharms  = { healing: "✦", chrome: "❄", mint: "﹡", candy: "♡" };
-
-  let amountMode = "open"; // 'open' | 'fixed'
-  let activeTheme = "healing";
-  let currentUpiLink = "";
-
-  // ---------- amount mode toggle ----------
-  amountToggle.forEach(btn => {
-    btn.addEventListener("click", () => {
-      amountToggle.forEach(b => b.classList.remove("is-active"));
-      btn.classList.add("is-active");
-      amountMode = btn.dataset.mode;
-      amountEl.classList.toggle("is-hidden", amountMode !== "fixed");
-      if (amountMode !== "fixed") amountEl.value = "";
-    });
-  });
-
-  // ---------- theme swatches ----------
-  function setActiveTheme(theme){
-    activeTheme = theme;
-    holoCard.dataset.theme = theme;
-    centerCharm.textContent = themeCharms[theme] || "✦";
-    document.querySelectorAll(".sticker-swatch").forEach(sw => {
-      sw.classList.toggle("is-active", sw.dataset.theme === theme);
-    });
-  }
-  themeRow.addEventListener("click", (e) => {
-    const btn = e.target.closest(".sticker-swatch");
-    if (!btn) return;
-    setActiveTheme(btn.dataset.theme);
-    if (currentUpiLink) renderQR(currentUpiLink); // re-render so download matches new skin
-  });
-  setActiveTheme("healing");
-
-  // ---------- helpers ----------
-  // Accepts any real-world VPA: numeric or alpha prefixes, dots/hyphens/underscores,
-  // and bank/PSP handles of varying length (ybl, paytm, okhdfcbank, ptaxis, ibl, etc.)
+  const $ = (id) => document.getElementById(id);
+  const card = $("card"),
+    ctx = card.getContext("2d"),
+    form = $("form");
+  const download = $("download"),
+    copy = $("copy"),
+    status = $("status"),
+    manual = $("manual");
   const VPA_RE = /^[a-zA-Z0-9.\-_]{2,256}@[a-zA-Z][a-zA-Z0-9.\-]{1,64}$/;
+  const THEMES = {
+    healing: {
+      bg: ["#030304", "#14121c", "#3d3458"],
+      ink: "#eeeaf8",
+      accent: "#a996e8",
+      font: "italic 600 76px 'Bodoni Moda', serif",
+    },
+    chrome: {
+      bg: ["#f7f9fc", "#9ca6b8", "#e9edf5"],
+      ink: "#0b0e15",
+      accent: "#1c46d6",
+      font: "900 68px Archivo, sans-serif",
+    },
+    mint: {
+      bg: ["#02130f", "#063a2c", "#021a14"],
+      ink: "#dcfff2",
+      accent: "#3fe8b3",
+      font: "700 62px ui-monospace, monospace",
+    },
+    candy: {
+      bg: ["#ff5fa2", "#8c1f68", "#2a0a26"],
+      ink: "#fff5fa",
+      accent: "#ffd1e5",
+      font: "850 70px Archivo, sans-serif",
+    },
+  };
+  let link = "",
+    payee = "";
 
-  function showError(msg){
-    errorMsgEl.textContent = msg || "";
-  }
-
-  // Keep the payload as short as possible — every extra character adds modules
-  // to the QR, which is what makes a code slow for a phone camera to lock onto.
-  // Manual percent-encoding (not URLSearchParams) so spaces become %20, not "+",
-  // since some apps parse the upi:// URI literally and mangle "+" as a space.
-  function buildUpiLink({ vpa, name, amount, note }){
+  function buildUpiLink({ vpa, name, amount, note }) {
     const parts = [];
     const add = (key, val) => parts.push(`${key}=${encodeURIComponent(val)}`);
 
@@ -83,119 +51,246 @@
     return `upi://pay?${parts.join("&")}`;
   }
 
-  function renderQR(link){
-    // Real QR stays plain black-on-white for maximum scanner compatibility,
-    // regardless of card skin — only the frame around it is themed.
-    if (typeof QRCode === "undefined" || !QRCode.toCanvas) {
-      showError("QR library failed to load — check your internet connection and reload the page.");
-      return;
-    }
-    QRCode.toCanvas(qrCanvas, link, {
-      width: 280,
-      margin: 4,                    // proper quiet zone so cameras lock on fast
-      errorCorrectionLevel: "L",    // shortest payload → lowest error correction it actually needs → faster scan
-      color: { dark: "#0b0b10", light: "#f8f6f2" }
-    }, (err) => {
-      if (err) {
-        console.error("QR render error:", err);
-        showError("Couldn't render the QR — try again.");
-        return;
+  const box = (x, y, w, h, r, fill) => {
+    ctx.fillStyle = fill;
+    ctx.beginPath();
+    ctx.roundRect(x, y, w, h, r);
+    ctx.fill();
+  };
+  const text = (value, y, font, fill, x = 450) => {
+    ctx.font = font;
+    ctx.fillStyle = fill;
+    ctx.textAlign = "center";
+    ctx.fillText(value, x, y, 780);
+  };
+
+  // Surface texture for each finish. Always painted before the QR panel, never over it.
+  function material(theme, t) {
+    ctx.strokeStyle = ctx.fillStyle = t.accent;
+    ctx.lineWidth = 2;
+    if (theme === "healing")
+      for (let r = 200; r < 900; r += 46) {
+        ctx.globalAlpha = 0.16;
+        ctx.beginPath();
+        ctx.arc(900, 0, r, 0, 7);
+        ctx.stroke();
       }
-      qrCanvas.style.display = "block";
-      qrPlaceholder.style.display = "none";
-      downloadBtn.disabled = false;
-      copyLinkBtn.disabled = false;
-    });
+    if (theme === "chrome")
+      for (let y = 0; y < 1200; y += 5) {
+        ctx.globalAlpha = 0.05 + ((y * 37) % 11) / 70;
+        ctx.fillStyle = y % 2 ? "#fff" : "#46536b";
+        ctx.fillRect(0, y, 900, 1.5);
+      }
+    if (theme === "mint")
+      for (let i = 0; i < 900; i++) {
+        ctx.globalAlpha = 0.08 + (i % 5) / 20;
+        ctx.fillRect((i * 137) % 900, (i * 271) % 1200, 4 + (i % 9), 3);
+      }
+    if (theme === "candy")
+      for (let i = 0; i < 9; i++) {
+        ctx.globalAlpha = 0.1;
+        ctx.lineWidth = 34;
+        ctx.beginPath();
+        ctx.moveTo(-100, i * 180);
+        ctx.bezierCurveTo(
+          250,
+          i * 180 - 220,
+          600,
+          i * 180 + 200,
+          1000,
+          i * 180 - 80
+        );
+        ctx.stroke();
+      }
+    ctx.globalAlpha = 1;
   }
 
-  // ---------- generate ----------
-  generateBtn.addEventListener("click", () => {
-    showError("");
+  function draw(amount) {
+    const theme = form.theme.value,
+      t = THEMES[theme];
+    const g = ctx.createLinearGradient(0, 0, 900, 1200);
+    t.bg.forEach((c, i) => g.addColorStop(i / 2, c));
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 900, 1200);
+    material(theme, t);
+    text(
+      ($("cardTitle").value.trim() || "SCAN TO PAY").toUpperCase(),
+      150,
+      t.font,
+      t.ink
+    );
+    text(payee, 225, "600 38px Archivo, sans-serif", t.accent);
+    box(100, 280, 700, 700, 36, "#fff");
 
-    const vpa   = upiIdEl.value.trim();
-    const name  = (payeeNameEl.value.trim() || "Custom-Pay user").slice(0, 40);
-    const note  = noteEl.value.trim().slice(0, 50);
-    const title = (cardTitleEl.value.trim() || "SCAN TO PAY").toUpperCase().slice(0, 24);
-
-    if (!vpa) {
-      showError("Enter a UPI ID to continue.");
-      upiIdEl.focus();
-      return;
+    // Real QR: plain dark on white, drawn 1:1 so modules stay sharp
+    let ok = false;
+    if (link) {
+      const qr = document.createElement("canvas");
+      QRCode.toCanvas(
+        qr,
+        link,
+        {
+          width: 680,
+          margin: 4,
+          errorCorrectionLevel: "L",
+          color: { dark: "#000000", light: "#ffffff" },
+        },
+        (err) => {
+          ok = !err;
+        }
+      );
+      if (ok) ctx.drawImage(qr, 450 - qr.width / 2, 630 - qr.height / 2);
     }
-    if (!VPA_RE.test(vpa)) {
-      showError("That doesn't look like a valid UPI ID — try name@bank.");
-      upiIdEl.focus();
-      return;
-    }
+    if (!ok)
+      text(
+        link ? "Text too long for a QR" : "Your QR appears here",
+        645,
+        "600 34px Archivo, sans-serif",
+        "#5b6272"
+      );
+    text(
+      amount
+        ? "₹" +
+            Number(amount).toLocaleString("en-IN", {
+              minimumFractionDigits: amount % 1 ? 2 : 0,
+            })
+        : "Any amount",
+      1070,
+      "850 60px Archivo, sans-serif",
+      t.ink
+    );
+    text(
+      ok ? $("upiId").value.trim() : "UPI",
+      1135,
+      "500 28px ui-monospace, monospace",
+      t.ink
+    );
+    card.setAttribute(
+      "aria-label",
+      `${theme} payment card for ${payee}${ ok ? " with QR code" : ", QR not ready" }`
+    );
+    return ok;
+  }
 
-    if (typeof QRCode === "undefined" || !QRCode.toCanvas) {
-      showError("QR library hasn't finished loading yet — wait a second and click Generate again.");
-      return;
-    }
+  function mark(el, msgId, message, fallback) {
+    el.setAttribute("aria-invalid", !!message);
+    $(msgId).textContent = message || fallback;
+  }
 
-    let amount = "";
-    if (amountMode === "fixed") {
-      const raw = amountEl.value.trim();
-      const num = Number(raw);
-      if (!raw || !Number.isFinite(num) || num <= 0) {
-        showError("Enter a valid fixed amount, or switch to Any amount.");
-        amountEl.focus();
-        return;
-      }
-      amount = num.toFixed(2);
-    }
+  function update() {
+    const vpa = $("upiId").value.trim(),
+      fixed = form.mode.value === "fixed",
+      raw = $("amount").value.trim();
+    $("amountWrap").hidden = !fixed;
+    const vpaOk = VPA_RE.test(vpa);
+    const amountOk =
+      !fixed || (/^\d+(\.\d{1,2})?$/.test(raw) && Number(raw) > 0);
+    // Only complain once the field has been left, not on the first keystroke
+    mark(
+      $("upiId"),
+      "upiMsg",
+      !vpaOk && vpa && $("upiId").dataset.touched
+        ? "Use the format name@bank, with no spaces."
+        : "",
+      "Check every character. This tool can’t confirm the ID exists."
+    );
+    mark(
+      $("amount"),
+      "amountMsg",
+      fixed && !amountOk && raw
+        ? "Enter a number above 0, with up to 2 decimals."
+        : "",
+      ""
+    );
 
-    const link = buildUpiLink({ vpa, name, amount, note });
-    currentUpiLink = link;
+    payee = $("payeeName").value.trim() || "Custom-Pay user";
+    const amount = fixed && amountOk ? Number(raw).toFixed(2) : "";
+    link =
+      vpaOk && amountOk
+        ? buildUpiLink({
+            vpa,
+            name: payee,
+            amount,
+            note: $("note").value.trim(),
+          })
+        : "";
+    const ok = draw(amount);
+    const tooLong = link && !ok;
+    if (tooLong) link = "";
+    download.disabled = copy.disabled = !link;
+    manual.hidden = true;
+    status.textContent = link
+      ? "Ready. Scan it once to check the name before sharing."
+      : tooLong
+      ? "That’s too much text for one code. Shorten the note or name."
+      : !vpaOk
+      ? "Enter your UPI ID to create the code."
+      : "Enter the fixed amount.";
+  }
 
-    // update card text
-    cardTitleOut.textContent = title;
-    cardSubOut.textContent = name;
-    amtPill.textContent = amount ? `₹${Number(amount).toLocaleString("en-IN")}` : "Open amount";
+  function celebrate(button, label) {
+    const original = (button.dataset.label ||= button.textContent);
+    button.textContent = label;
+    button.classList.add("done");
+    setTimeout(() => {
+      button.textContent = original;
+      button.classList.remove("done");
+    }, 1600);
+  }
 
-    renderQR(link);
+  form.addEventListener("submit", (e) => e.preventDefault());
+  form.addEventListener("input", (e) => {
+    if (e.target.name !== "theme") return update();
+    card.classList.add("swap");
+    setTimeout(() => {
+      update();
+      card.classList.remove("swap");
+    }, 180);
+  });
+  $("upiId").addEventListener("blur", (e) => {
+    e.target.dataset.touched = 1;
+    update();
   });
 
-  // ---------- download ----------
-  downloadBtn.addEventListener("click", async () => {
-    downloadBtn.disabled = true;
-    const original = downloadBtn.textContent;
-    downloadBtn.textContent = "Rendering…";
-    try {
-      const canvas = await html2canvas(holoCard, {
-        backgroundColor: null,
-        scale: 3,
-        useCORS: true
-      });
-      const link = document.createElement("a");
-      const safeName = (payeeNameEl.value.trim() || "custom-pay").replace(/[^a-z0-9]+/gi, "-").toLowerCase();
-      link.download = `${safeName}-qr-${activeTheme}.png`;
-      link.href = canvas.toDataURL("image/png");
-      link.click();
-    } catch (e) {
-      showError("Download failed — your browser may be blocking canvas export.");
-    } finally {
-      downloadBtn.disabled = false;
-      downloadBtn.textContent = original;
-    }
-  });
+  download.addEventListener("click", () =>
+    card.toBlob((blob) => {
+      if (!blob)
+        return void (status.textContent =
+          "Couldn’t export the PNG in this browser.");
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = `${payee .replace(/[^\p{L}\p{N}]+/gu, "-") .toLowerCase()}-qr-${form.theme.value}.png`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      celebrate(download, "✓ PNG downloaded");
+    })
+  );
 
-  // ---------- copy link ----------
-  copyLinkBtn.addEventListener("click", async () => {
-    if (!currentUpiLink) return;
+  copy.addEventListener("click", async () => {
     try {
-      await navigator.clipboard.writeText(currentUpiLink);
-      const original = copyLinkBtn.textContent;
-      copyLinkBtn.textContent = "Copied!";
-      setTimeout(() => (copyLinkBtn.textContent = original), 1400);
+      await navigator.clipboard.writeText(link);
+      celebrate(copy, "✓ Link copied");
     } catch {
-      showError("Couldn't copy — select and copy the link manually.");
+      manual.value = link;
+      manual.hidden = false;
+      manual.select();
+      status.textContent = "Copy was blocked. The link is selected below.";
     }
   });
 
-  // ---------- light input polish ----------
-  upiIdEl.addEventListener("input", () => {
-    upiHintEl.classList.remove("is-error");
-    upiHintEl.textContent = "e.g. healingchoi@okicici";
-  });
+  if (
+    matchMedia("(pointer: fine) and (prefers-reduced-motion: no-preference)")
+      .matches
+  ) {
+    card.addEventListener("pointermove", (e) => {
+      const r = card.getBoundingClientRect();
+      card.style.transform = `rotateY(${ ((e.clientX - r.left) / r.width - 0.5) * 12 }deg) rotateX(${(0.5 - (e.clientY - r.top) / r.height) * 12}deg)`;
+    });
+    card.addEventListener("pointerleave", () => (card.style.transform = ""));
+  }
+
+  update();
+  Promise.all(
+    Object.values(THEMES).map((t) => document.fonts.load(t.font))
+  ).then(update, update);
 })();
